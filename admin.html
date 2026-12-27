@@ -3,35 +3,39 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>TAPSTAR — Admin Dashboard</title>
+<title>TAP★STAR — Admin Analytics</title>
+<link rel="icon" type="image/png" href="favicon.png">
 
-<!-- Firebase SDKs -->
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
 
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
 
 <style>
 :root {
   --p1: #00ffcc;
   --p2: #ff3366;
-  --bg: #040810;
-  --panel: #080f1a;
-  --border: #1a2a3a;
+  --bg: #030712;
+  --panel: rgba(10, 18, 34, .86);
+  --border: rgba(44, 76, 112, .55);
   --gold: #ffd700;
-  --text: #c8d8e8;
+  --text: #dce9f7;
+  --muted: #7a9bb8;
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse 65% 50% at 15% 15%, rgba(0,255,204,.09) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 85% 85%, rgba(255,51,102,.09) 0%, transparent 60%),
+    var(--bg);
   color: var(--text);
   font-family: 'Share Tech Mono', monospace;
-  padding: 30px 20px;
+  padding: 28px 20px;
   min-height: 100vh;
 }
 .container {
-  max-width: 1000px;
+  max-width: 1080px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -43,24 +47,31 @@ body {
   align-items: center;
   border-bottom: 1px solid var(--border);
   padding-bottom: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 .title {
   font-family: 'Orbitron', monospace;
-  font-size: 1.6rem;
+  font-size: 1.55rem;
   font-weight: 900;
   color: var(--gold);
   letter-spacing: 3px;
+  text-shadow: 0 0 20px rgba(255,215,0,.25);
 }
+.header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 16px;
 }
 .card {
   background: var(--panel);
   border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 20px;
   text-align: center;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0,0,0,.35);
 }
 .card-val {
   font-family: 'Orbitron', monospace;
@@ -69,73 +80,121 @@ body {
   color: #fff;
 }
 .card-label {
-  font-size: .65rem;
+  font-size: .64rem;
   letter-spacing: 2px;
-  color: #4a6a8a;
+  color: var(--muted);
   margin-top: 6px;
   text-transform: uppercase;
 }
 .table-panel {
   background: var(--panel);
   border: 1px solid var(--border);
+  border-radius: 12px;
   padding: 20px;
+  backdrop-filter: blur(12px);
+}
+.panel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
 }
 .panel-title {
   font-family: 'Orbitron', monospace;
   font-size: .8rem;
   color: var(--p1);
   letter-spacing: 2px;
-  margin-bottom: 16px;
 }
-table {
-  width: 100%;
-  border-collapse: collapse;
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.fbtn {
+  background: rgba(255,255,255,.03);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  padding: 6px 12px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: .7rem;
+  letter-spacing: 1.5px;
+  cursor: pointer;
 }
+.fbtn.active, .fbtn:hover { border-color: var(--p1); color: var(--p1); background: rgba(0,255,204,.1); }
+
+table { width: 100%; border-collapse: collapse; }
 th {
   font-family: 'Orbitron', monospace;
   font-size: .6rem;
-  color: #4a6a8a;
+  color: var(--muted);
   text-align: left;
   padding: 10px;
   border-bottom: 1px solid var(--border);
+  letter-spacing: 1.8px;
 }
 td {
-  font-size: .75rem;
+  font-size: .76rem;
   padding: 12px 10px;
-  border-bottom: 1px solid rgba(26,42,58,.5);
+  border-bottom: 1px solid rgba(44,76,112,.3);
 }
-tr:hover td { background: rgba(0,255,204,.03); }
+tr:hover td { background: rgba(0,255,204,.04); }
 
-/* Login Box */
 .login-box {
-  max-width: 400px;
-  margin: 80px auto;
+  max-width: 420px;
+  margin: 70px auto;
   background: var(--panel);
-  border: 1px solid var(--border);
-  padding: 30px;
+  border: 1px solid rgba(0,255,204,.35);
+  border-radius: 14px;
+  padding: 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 20px 56px rgba(0,0,0,.55);
 }
 input {
-  background: transparent;
+  background: rgba(4,9,18,.75);
   border: 1px solid var(--border);
+  border-radius: 8px;
   color: #fff;
-  padding: 12px;
+  padding: 12px 14px;
   font-family: inherit;
   font-size: .9rem;
+  outline: none;
 }
-button {
-  background: var(--p1);
-  color: #040810;
-  border: none;
-  padding: 12px;
+input:focus { border-color: var(--p1); }
+.btn {
+  background: linear-gradient(135deg, rgba(0,255,204,.24), rgba(0,180,255,.18));
+  color: #fff;
+  border: 1px solid var(--p1);
+  border-radius: 8px;
+  padding: 12px 16px;
   font-family: 'Orbitron', monospace;
+  font-size: .78rem;
   font-weight: 700;
   cursor: pointer;
   letter-spacing: 2px;
 }
-button:hover { opacity: 0.9; }
+.btn:hover { box-shadow: 0 0 22px rgba(0,255,204,.28); }
+.btn.ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 14px;
+  font-size: .7rem;
+}
+.btn.ghost:hover { border-color: var(--p2); color: #ff6b8b; box-shadow: none; }
+.warn-box {
+  background: rgba(255,51,102,.1);
+  border: 1px solid var(--p2);
+  border-radius: 10px;
+  padding: 18px;
+  font-size: .76rem;
+  line-height: 1.7;
+  color: #ff9cb3;
+  max-width: 560px;
+  margin: 60px auto;
+}
+.warn-box code { color: var(--gold); }
 </style>
 </head>
 <body>
@@ -143,23 +202,35 @@ button:hover { opacity: 0.9; }
 <!-- LOGIN VIEW -->
 <div id="authView" class="login-box">
   <div class="title" style="font-size: 1.2rem; text-align: center;">🔒 ADMIN LOGIN</div>
-  <input type="email" id="adminEmail" placeholder="ADMIN EMAIL">
-  <input type="password" id="adminPass" placeholder="PASSWORD">
-  <div id="loginError" style="color:var(--p2); font-size:.7rem; text-align:center;"></div>
-  <button onclick="loginAdmin()">LOGIN TO DASHBOARD</button>
+  <input type="email" id="adminEmail" placeholder="ADMIN EMAIL" autocomplete="email">
+  <input type="password" id="adminPass" placeholder="PASSWORD" autocomplete="current-password">
+  <div id="loginError" style="color:#ff6b8b; font-size:.72rem; text-align:center; min-height:16px;"></div>
+  <button class="btn" id="btnAdminLogin">LOGIN TO DASHBOARD</button>
+</div>
+
+<!-- UNAUTHORIZED VIEW -->
+<div id="deniedView" class="warn-box" style="display:none;">
+  <div style="font-family:'Orbitron',monospace;color:var(--p2);margin-bottom:10px;letter-spacing:2px;">⛔ ADMIN CLAIM REQUIRED</div>
+  <p>This account is signed in, but does not have the Firebase custom claim <code>admin: true</code>.</p>
+  <p style="margin-top:10px;">To grant access securely via Firebase Admin SDK:</p>
+  <p style="margin-top:6px;"><code>admin.auth().setCustomUserClaims(uid, { admin: true })</code></p>
+  <button class="btn ghost" id="btnDeniedLogout" style="margin-top:14px;">LOGOUT</button>
 </div>
 
 <!-- MAIN DASHBOARD VIEW -->
 <div id="dashView" class="container" style="display: none;">
   <div class="header">
-    <div class="title">TAPSTAR ANALYTICS</div>
-    <button onclick="logoutAdmin()" style="padding: 6px 14px; font-size: .7rem; background: transparent; border: 1px solid var(--border); color: var(--text);">LOGOUT</button>
+    <div class="title">TAP★STAR ANALYTICS</div>
+    <div class="header-actions">
+      <button class="btn ghost" id="btnRefresh">↻ REFRESH</button>
+      <button class="btn ghost" id="btnAdminLogout">LOGOUT</button>
+    </div>
   </div>
 
   <div class="card-grid">
     <div class="card">
       <div class="card-val" id="valMatches">0</div>
-      <div class="card-label">Total Matches</div>
+      <div class="card-label">Unique Matches</div>
     </div>
     <div class="card">
       <div class="card-val" id="valPvp" style="color:var(--p1);">0</div>
@@ -167,16 +238,23 @@ button:hover { opacity: 0.9; }
     </div>
     <div class="card">
       <div class="card-val" id="valVolume" style="color:var(--gold);">0.0000 ETH</div>
-      <div class="card-label">Staked Volume</div>
+      <div class="card-label">Staked Volume (2× Stake)</div>
     </div>
     <div class="card">
       <div class="card-val" id="valPlayers">0</div>
-      <div class="card-label">Total Unique Players</div>
+      <div class="card-label">Unique Players</div>
     </div>
   </div>
 
   <div class="table-panel">
-    <div class="panel-title">// MATCH LOGS HISTORY (RECENT 100)</div>
+    <div class="panel-top">
+      <div class="panel-title">// MATCH LOGS HISTORY (RECENT 100)</div>
+      <div class="filters" id="modeFilters">
+        <button class="fbtn active" data-filter="all">ALL</button>
+        <button class="fbtn" data-filter="pvp">⚔️ PVP</button>
+        <button class="fbtn" data-filter="pc">🤖 VS PC</button>
+      </div>
+    </div>
     <div style="overflow-x: auto;">
       <table>
         <thead>
@@ -191,7 +269,7 @@ button:hover { opacity: 0.9; }
           </tr>
         </thead>
         <tbody id="logsTableBody">
-          <tr><td colspan="7" style="text-align: center; color: #4a6a8a;">Loading match history...</td></tr>
+          <tr><td colspan="7" style="text-align: center; color: var(--muted);">Loading match history...</td></tr>
         </tbody>
       </table>
     </div>
@@ -199,98 +277,206 @@ button:hover { opacity: 0.9; }
 </div>
 
 <script>
-const firebaseConfig = {
-  apiKey: "AIzaSyC8fxId-d3aGiiInBMp_6mgsU1wk0g4G-o",
-  authDomain: "tapstar-52b5c.firebaseapp.com",
-  databaseURL: "https://tapstar-52b5c-default-rtdb.firebaseio.com",
-  projectId: "tapstar-52b5c",
-  storageBucket: "tapstar-52b5c.firebasestorage.app",
-  messagingSenderId: "866193967479",
-  appId: "1:866193967479:web:bf2a8a0caf4a997b89f972"
-};
+(function () {
+  'use strict';
 
-firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const firestore = firebase.firestore();
+  const firebaseConfig = {
+    apiKey: "AIzaSyC8fxId-d3aGiiInBMp_6mgsU1wk0g4G-o",
+    authDomain: "tapstar-52b5c.firebaseapp.com",
+    databaseURL: "https://tapstar-52b5c-default-rtdb.firebaseio.com",
+    projectId: "tapstar-52b5c",
+    storageBucket: "tapstar-52b5c.firebasestorage.app",
+    messagingSenderId: "866193967479",
+    appId: "1:866193967479:web:bf2a8a0caf4a997b89f972"
+  };
 
-auth.onAuthStateChanged(user => {
-  if (user) {
-    document.getElementById('authView').style.display = 'none';
-    document.getElementById('dashView').style.display = 'flex';
-    loadDashboardData();
-  } else {
-    document.getElementById('authView').style.display = 'flex';
-    document.getElementById('dashView').style.display = 'none';
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const firestore = firebase.firestore();
+
+  let cachedMatches = [];
+  let activeFilter = 'all';
+
+  function showView(viewId) {
+    ['authView', 'deniedView', 'dashView'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = (id === viewId) ? (id === 'dashView' ? 'flex' : (id === 'authView' ? 'flex' : 'block')) : 'none';
+    });
   }
-});
 
-async function loginAdmin() {
-  const email = document.getElementById('adminEmail').value.trim();
-  const pass = document.getElementById('adminPass').value;
-  const errEl = document.getElementById('loginError');
-  errEl.textContent = '';
+  auth.onAuthStateChanged(async user => {
+    if (!user) {
+      showView('authView');
+      return;
+    }
+    try {
+      const tokenRes = await user.getIdTokenResult(true);
+      if (tokenRes?.claims?.admin === true) {
+        showView('dashView');
+        loadDashboardData();
+      } else {
+        showView('deniedView');
+      }
+    } catch (e) {
+      showView('deniedView');
+    }
+  });
 
-  try {
-    await auth.signInWithEmailAndPassword(email, pass);
-  } catch(e) {
-    errEl.textContent = e.message;
+  async function loginAdmin() {
+    const email = document.getElementById('adminEmail').value.trim();
+    const pass  = document.getElementById('adminPass').value;
+    const errEl = document.getElementById('loginError');
+    errEl.textContent = '';
+    try {
+      await auth.signInWithEmailAndPassword(email, pass);
+    } catch (e) {
+      errEl.textContent = e.message;
+    }
   }
-}
 
-function logoutAdmin() {
-  auth.signOut();
-}
+  function logoutAdmin() { auth.signOut(); }
 
-async function loadDashboardData() {
-  const tbody = document.getElementById('logsTableBody');
-  try {
-    const snap = await firestore.collection('matches')
-      .orderBy('timestamp', 'desc')
-      .limit(100)
-      .get();
+  function renderTable() {
+    const tbody = document.getElementById('logsTableBody');
+    tbody.textContent = '';
 
-    let totalMatches = snap.size;
-    let pvpMatches = 0;
-    let totalVolumeEth = 0;
-    let playerSet = new Set();
-    let rowsHtml = '';
-
-    snap.forEach(doc => {
-      const m = doc.data();
-      if (m.isOnlinePvP) pvpMatches++;
-      totalVolumeEth += (m.stakeEth || 0);
-      if (m.player1) playerSet.add(m.player1);
-      if (m.player2 && m.player2 !== 'COMPUTER') playerSet.add(m.player2);
-
-      const timeStr = m.createdAtIso ? m.createdAtIso.replace('T', ' ').slice(0, 16) : '—';
-      const modeStr = m.isOnlinePvP ? '⚔️ PvP' : '🤖 VS PC';
-
-      rowsHtml += `<tr>
-        <td style="color:#4a6a8a;">${timeStr}</td>
-        <td>${modeStr}</td>
-        <td><strong>${m.player1}</strong> <span style="color:#4a6a8a;">vs</span> <strong>${m.player2}</strong></td>
-        <td>${m.score1} - ${m.score2}</td>
-        <td style="color:var(--p1); font-weight:bold;">${m.winner}</td>
-        <td style="color:var(--gold);">${(m.stakeEth || 0).toFixed(4)} ETH</td>
-        <td style="color:#a0b0c0;">${m.location || 'GLOBAL'}</td>
-      </tr>`;
+    const filtered = cachedMatches.filter(m => {
+      if (activeFilter === 'pvp') return !!m.isOnlinePvP;
+      if (activeFilter === 'pc')  return !m.isOnlinePvP;
+      return true;
     });
 
-    if (totalMatches === 0) {
-      rowsHtml = '<tr><td colspan="7" style="text-align: center; color: #4a6a8a;">No games recorded yet.</td></tr>';
+    if (filtered.length === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 7;
+      td.style.textAlign = 'center';
+      td.style.color = 'var(--muted)';
+      td.textContent = 'No matching games recorded yet.';
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
     }
 
-    document.getElementById('valMatches').textContent = totalMatches;
-    document.getElementById('valPvp').textContent = pvpMatches;
-    document.getElementById('valVolume').textContent = totalVolumeEth.toFixed(4) + ' ETH';
-    document.getElementById('valPlayers').textContent = playerSet.size;
+    // Safe DOM construction (eliminates Stored XSS completely)
+    const frag = document.createDocumentFragment();
+    for (const m of filtered) {
+      const tr = document.createElement('tr');
 
-    tbody.innerHTML = rowsHtml;
+      const tdTime = document.createElement('td');
+      tdTime.style.color = 'var(--muted)';
+      tdTime.textContent = m.createdAtIso ? String(m.createdAtIso).replace('T', ' ').slice(0, 16) : '—';
 
-  } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="7" style="color:var(--p2); text-align:center;">Error loading stats: ${e.message}</td></tr>`;
+      const tdMode = document.createElement('td');
+      tdMode.textContent = m.isOnlinePvP ? '⚔️ PvP' : '🤖 VS PC';
+
+      const tdPlayers = document.createElement('td');
+      const b1 = document.createElement('strong');
+      b1.textContent = String(m.player1 || 'ANON');
+      const vs = document.createElement('span');
+      vs.style.color = 'var(--muted)';
+      vs.textContent = ' vs ';
+      const b2 = document.createElement('strong');
+      b2.textContent = String(m.player2 || '—');
+      tdPlayers.append(b1, vs, b2);
+
+      const tdScore = document.createElement('td');
+      tdScore.textContent = `${Number(m.score1) || 0} - ${Number(m.score2) || 0}`;
+
+      const tdWinner = document.createElement('td');
+      tdWinner.style.color = 'var(--p1)';
+      tdWinner.style.fontWeight = 'bold';
+      tdWinner.textContent = String(m.winner || '—');
+
+      const tdStake = document.createElement('td');
+      tdStake.style.color = 'var(--gold)';
+      tdStake.textContent = `${(Number(m.stakeEth) || 0).toFixed(4)} ETH`;
+
+      const tdLoc = document.createElement('td');
+      tdLoc.style.color = '#a8bed4';
+      tdLoc.textContent = String(m.location || 'GLOBAL');
+
+      tr.append(tdTime, tdMode, tdPlayers, tdScore, tdWinner, tdStake, tdLoc);
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
   }
-}
+
+  async function loadDashboardData() {
+    const tbody = document.getElementById('logsTableBody');
+    tbody.textContent = '';
+    const loadingTr = document.createElement('tr');
+    const loadingTd = document.createElement('td');
+    loadingTd.colSpan = 7;
+    loadingTd.style.textAlign = 'center';
+    loadingTd.style.color = 'var(--muted)';
+    loadingTd.textContent = 'Loading match history...';
+    loadingTr.appendChild(loadingTd);
+    tbody.appendChild(loadingTr);
+
+    try {
+      const snap = await firestore.collection('matches')
+        .orderBy('timestamp', 'desc')
+        .limit(150)
+        .get();
+
+      const seenRooms = new Set();
+      cachedMatches = [];
+      let pvpMatches = 0;
+      let totalVolumeEth = 0;
+      const playerSet = new Set();
+
+      snap.forEach(doc => {
+        const m = doc.data();
+        // Deduplicate historical PvP logs where both clients logged the same roomCode
+        if (m.isOnlinePvP && m.roomCode && m.roomCode !== 'LOCAL_VS_PC') {
+          if (seenRooms.has(m.roomCode)) return;
+          seenRooms.add(m.roomCode);
+        }
+        cachedMatches.push(m);
+        if (m.isOnlinePvP) {
+          pvpMatches++;
+          totalVolumeEth += (Number(m.stakeEth) || 0) * 2;
+        }
+        if (m.player1) playerSet.add(String(m.player1));
+        if (m.player2 && m.player2 !== 'COMPUTER') playerSet.add(String(m.player2));
+      });
+
+      document.getElementById('valMatches').textContent = cachedMatches.length;
+      document.getElementById('valPvp').textContent     = pvpMatches;
+      document.getElementById('valVolume').textContent  = totalVolumeEth.toFixed(4) + ' ETH';
+      document.getElementById('valPlayers').textContent = playerSet.size;
+
+      renderTable();
+    } catch (e) {
+      tbody.textContent = '';
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+      td.colSpan = 7;
+      td.style.color = 'var(--p2)';
+      td.style.textAlign = 'center';
+      td.textContent = 'Error loading stats: ' + (e?.message || String(e));
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+    }
+  }
+
+  document.getElementById('btnAdminLogin').onclick = loginAdmin;
+  document.getElementById('btnAdminLogout').onclick = logoutAdmin;
+  document.getElementById('btnDeniedLogout').onclick = logoutAdmin;
+  document.getElementById('btnRefresh').onclick = loadDashboardData;
+  document.getElementById('adminPass').addEventListener('keydown', e => {
+    if (e.key === 'Enter') loginAdmin();
+  });
+  document.querySelectorAll('#modeFilters .fbtn').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('#modeFilters .fbtn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeFilter = btn.dataset.filter;
+      renderTable();
+    };
+  });
+})();
 </script>
 </body>
 </html>

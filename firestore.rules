@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User profiles: readable for leaderboard, writable only by the owner
+    match /users/{uid} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null
+                    && request.auth.uid == uid
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['username', 'email', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // Username reservation lookup: read allowed for signup availability check, create once
+    match /usernames/{uname} {
+      allow read: if true;
+      allow create: if request.auth != null
+                    && !exists(/databases/$(database)/documents/usernames/$(uname))
+                    && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Match analytics logs: authenticated users can append bounded match logs;
+    // ONLY accounts with custom claim `admin: true` can read them in admin.html.
+    match /matches/{matchId} {
+      allow read: if request.auth != null && request.auth.token.admin == true;
+      allow create: if request.auth != null
+                    && request.resource.data.player1 is string
+                    && request.resource.data.player1.size() <= 32
+                    && request.resource.data.player2 is string
+                    && request.resource.data.player2.size() <= 32
+                    && request.resource.data.score1 is int
+                    && request.resource.data.score1 >= 0
+                    && request.resource.data.score1 <= 144
+                    && request.resource.data.score2 is int
+                    && request.resource.data.score2 >= 0
+                    && request.resource.data.score2 <= 144;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════
-//   TAPSTAR · WALLET MODULE  (Phase 2)
+//   TAPSTAR · WALLET MODULE  (Phase 2 — Hardened)
 // ───────────────────────────────────────────────────────────────────────────
 //   On-chain integration: WalletConnect (Reown AppKit) + ethers.js
-//   Connects to TapStarArenaV4 vault contract, manages Hand balance,
-//   deposit / withdraw flows, and exposes a clean API for the game.
+//   Connects to TapStarArenaV4 vault contract on Base Mainnet, manages Hand
+//   balance, deposit / withdraw / medal purchase flows, and exposes a clean
+//   evented API for the game.
 // ═══════════════════════════════════════════════════════════════════════════
 
 import { createAppKit } from 'https://esm.sh/@reown/appkit@1.6.5?bundle';
@@ -30,6 +31,7 @@ const ABI = [
   'function minStake() external view returns (uint256)',
   'function maxStake() external view returns (uint256)',
   'function houseFeeBps() external view returns (uint16)',
+  'function treasury() external view returns (address)',
   'function paused() external view returns (bool)',
   'function settleMatch(bytes32 matchId, address winner, address loser, uint256 stake, uint256 deadline, bytes signature) external',
   'function refundMatch(bytes32 matchId, address p1, address p2, uint256 stake, uint256 deadline, bytes signature) external',
@@ -48,18 +50,29 @@ const state = {
   address: null,
   walletEth: 0,
   handEth: 0,
-  minStakeEth: 0,
-  maxStakeEth: 0,
+  cooldownSecs: 0,
+  minStakeEth: 0.0001,
+  maxStakeEth: 10,
   houseFeeBps: 1000,
+  treasuryAddress: null,
+  paused: false,
   isCorrectChain: false,
   pollHandle: null,
   activeMatchId: null,
   listeners: new Set()
 };
 
-function emit(event) {
+function toSafeEtherString(amountEth) {
+  const num = typeof amountEth === 'number' ? amountEth : parseFloat(amountEth);
+  if (!Number.isFinite(num) || num <= 0) throw new Error('Invalid ETH amount');
+  // Avoid scientific notation (e.g. 1e-7) which ethers.parseEther rejects
+  return num.toFixed(18).replace(/\.?0+$/, '');
+}
+
+function emit(event, payload = null) {
+  const snapshot = getPublicState();
   state.listeners.forEach(fn => {
-    try { fn(event, getPublicState()); } catch (e) { console.warn('[wallet listener]', e); }
+    try { fn(event, snapshot, payload); } catch (e) { console.warn('[wallet listener]', e); }
   });
 }
 
@@ -67,12 +80,15 @@ function getPublicState() {
   return {
     connected:       !!state.address,
     address:         state.address,
-    addressShort:    state.address ? state.address.slice(0,6) + '…' + state.address.slice(-4) : null,
+    addressShort:    state.address ? state.address.slice(0, 6) + '…' + state.address.slice(-4) : null,
     walletEth:       state.walletEth,
     handEth:         state.handEth,
+    cooldownSecs:    state.cooldownSecs,
     minStakeEth:     state.minStakeEth,
     maxStakeEth:     state.maxStakeEth,
     houseFeeBps:     state.houseFeeBps,
+    treasuryAddress: state.treasuryAddress,
+    paused:          state.paused,
     currency:        CHAIN.currencySymbol,
     isCorrectChain:  state.isCorrectChain,
     chainId:         CHAIN.chainId,
@@ -92,30 +108,34 @@ function init() {
     projectId: REOWN_PROJECT_ID,
     metadata: {
       name: 'TAPSTAR CHAIN',
-      description: 'Real-stakes tap PvP on-chain',
+      description: 'Real-stakes tap PvP on Base',
       url: window.location.origin,
-      icons: [window.location.origin + '/favicon.ico']
+      icons: [window.location.origin + '/favicon.png']
     },
     features: { analytics: false, email: false, socials: false },
     themeMode: 'dark',
     themeVariables: {
       '--w3m-accent': '#00ffcc',
       '--w3m-color-mix': '#040810',
-      '--w3m-border-radius-master': '2px'
+      '--w3m-border-radius-master': '4px'
     }
   });
 
   state.appKit.subscribeAccount(async (acc) => {
     if (acc.isConnected && acc.address) {
+      const changed = state.address?.toLowerCase() !== acc.address.toLowerCase();
       state.address = acc.address;
-      await onConnected();
-    } else {
+      if (changed || !state.contract) await onConnected();
+    } else if (state.address) {
       onDisconnected();
     }
   });
 
-  state.appKit.subscribeNetwork((net) => {
-    state.isCorrectChain = net?.chainId === CHAIN.chainId;
+  state.appKit.subscribeNetwork(async (net) => {
+    state.isCorrectChain = Number(net?.chainId) === CHAIN.chainId;
+    if (state.address && state.isCorrectChain) {
+      await refreshBalances();
+    }
     emit('chainChanged');
   });
 }
@@ -156,32 +176,40 @@ function onDisconnected() {
   state.contract = null;
   state.walletEth = 0;
   state.handEth = 0;
+  state.cooldownSecs = 0;
+  state.activeMatchId = null;
   emit('disconnected');
 }
 
 async function loadContractLimits() {
   if (!state.contract) return;
   try {
-    const [minS, maxS, fee] = await Promise.all([
+    const [minS, maxS, fee, treasuryAddr, isPaused] = await Promise.all([
       state.contract.minStake(),
       state.contract.maxStake(),
-      state.contract.houseFeeBps()
+      state.contract.houseFeeBps(),
+      state.contract.treasury().catch(() => null),
+      state.contract.paused().catch(() => false)
     ]);
-    state.minStakeEth = parseFloat(formatEther(minS));
-    state.maxStakeEth = parseFloat(formatEther(maxS));
-    state.houseFeeBps = Number(fee);
+    state.minStakeEth     = parseFloat(formatEther(minS));
+    state.maxStakeEth     = parseFloat(formatEther(maxS));
+    state.houseFeeBps     = Number(fee);
+    state.treasuryAddress = treasuryAddr;
+    state.paused          = !!isPaused;
   } catch (e) { console.warn('[wallet] limits load failed', e); }
 }
 
 async function refreshBalances() {
   if (!state.address || !state.provider || !state.contract) return;
   try {
-    const [walletWei, handWei] = await Promise.all([
+    const [walletWei, handWei, cooldown] = await Promise.all([
       state.provider.getBalance(state.address),
-      state.contract.balances(state.address)
+      state.contract.balances(state.address),
+      state.contract.cooldownRemaining(state.address).catch(() => 0n)
     ]);
-    state.walletEth = parseFloat(formatEther(walletWei));
-    state.handEth   = parseFloat(formatEther(handWei));
+    state.walletEth    = parseFloat(formatEther(walletWei));
+    state.handEth      = parseFloat(formatEther(handWei));
+    state.cooldownSecs = Number(cooldown);
     emit('balancesUpdated');
   } catch (e) { console.warn('[wallet] balance refresh failed', e); }
 }
@@ -216,7 +244,7 @@ function wireContractListeners() {
   c.on(fWdr,  onAny);
   c.on(fWin,  (matchId, winner, loser, stake, payout, fee) => {
     refreshBalances();
-    emit('matchWon', { matchId, payout: parseFloat(formatEther(payout)) });
+    emit('matchWon', { matchId, payout: parseFloat(formatEther(payout)), fee: parseFloat(formatEther(fee)) });
   });
   c.on(fLose, (matchId, winner, loser, stake) => {
     refreshBalances();
@@ -243,9 +271,14 @@ async function disconnect() {
   onDisconnected();
 }
 
+async function switchToBase() {
+  if (!state.appKit) return;
+  await state.appKit.switchNetwork(CHAIN.network);
+}
+
 async function deposit(amountEth) {
   ensureReady();
-  const value = parseEther(String(amountEth));
+  const value = parseEther(toSafeEtherString(amountEth));
   const tx = await state.contract.deposit({ value });
   emit('txSent', { type: 'deposit', hash: tx.hash, amount: amountEth });
   const receipt = await tx.wait();
@@ -256,7 +289,7 @@ async function deposit(amountEth) {
 
 async function withdraw(amountEth) {
   ensureReady();
-  const amt = parseEther(String(amountEth));
+  const amt = parseEther(toSafeEtherString(amountEth));
   if (state.activeMatchId) throw new Error('Cannot withdraw during an active match');
   const tx = await state.contract.withdraw(amt);
   emit('txSent', { type: 'withdraw', hash: tx.hash, amount: amountEth });
@@ -277,10 +310,28 @@ async function withdrawAll() {
   return receipt;
 }
 
+async function purchaseTreasuryItem(amountEth, itemId) {
+  ensureReady();
+  if (!state.treasuryAddress) {
+    await loadContractLimits();
+  }
+  if (!state.treasuryAddress) throw new Error('Treasury address unavailable');
+  const value = parseEther(toSafeEtherString(amountEth));
+  const tx = await state.signer.sendTransaction({
+    to: state.treasuryAddress,
+    value
+  });
+  emit('txSent', { type: 'purchase', itemId, hash: tx.hash, amount: amountEth });
+  const receipt = await tx.wait();
+  await refreshBalances();
+  emit('txConfirmed', { type: 'purchase', itemId, hash: tx.hash, receipt });
+  return receipt;
+}
+
 function ensureReady() {
   if (!state.address)        throw new Error('Wallet not connected');
   if (!state.contract)       throw new Error('Contract not initialized');
-  if (!state.isCorrectChain) throw new Error('Wrong network — please switch chain');
+  if (!state.isCorrectChain) throw new Error('Wrong network — please switch to Base');
 }
 
 function setActiveMatch(matchId) {
@@ -330,6 +381,7 @@ async function isMatchSettled(matchId) {
 function canAffordStake(stakeEth) {
   if (!state.address) return { ok: false, reason: 'Connect a wallet first' };
   if (!state.isCorrectChain) return { ok: false, reason: 'Switch to Base Mainnet' };
+  if (state.paused) return { ok: false, reason: 'Arena contract is paused' };
   if (stakeEth < state.minStakeEth) return { ok: false, reason: `Min stake: ${state.minStakeEth} ETH` };
   if (stakeEth > state.maxStakeEth) return { ok: false, reason: `Max stake: ${state.maxStakeEth} ETH` };
   if (stakeEth > state.handEth)     return { ok: false, reason: `Top up Hand (need ${stakeEth} ETH)` };
@@ -340,16 +392,18 @@ async function getCooldownRemaining() {
   if (!state.contract || !state.address) return 0;
   try {
     const secs = await state.contract.cooldownRemaining(state.address);
-    return Number(secs);
+    state.cooldownSecs = Number(secs);
+    return state.cooldownSecs;
   } catch { return 0; }
 }
 
 function explorerTx(hash) { return CHAIN.explorerBase + '/tx/' + hash; }
 
 const TapStarWallet = {
-  init, connect, disconnect, deposit, withdraw, withdrawAll, refreshBalances,
-  canAffordStake, getCooldownRemaining, explorerTx, settleMatch, refundMatch,
-  isMatchSettled, setActiveMatch, getActiveMatch, getState: getPublicState,
+  init, connect, disconnect, switchToBase, deposit, withdraw, withdrawAll,
+  purchaseTreasuryItem, refreshBalances, canAffordStake, getCooldownRemaining,
+  explorerTx, settleMatch, refundMatch, isMatchSettled, setActiveMatch,
+  getActiveMatch, getState: getPublicState,
   onChange(fn) { state.listeners.add(fn); return () => state.listeners.delete(fn); },
   getAddress() { return state.address; },
   getSigner()  { return state.signer; },
