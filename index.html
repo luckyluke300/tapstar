@@ -530,7 +530,7 @@ body::before{
 .tap-medal-badge{position:absolute;top:8px;right:12px;font-size:1.15rem;line-height:1;}
 
 /* ── COUNTDOWN OVERLAY ── */
-#countdown-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.92);backdrop-filter:blur(8px);z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:18px;}
+#countdown-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.94);z-index:50;align-items:center;justify-content:center;flex-direction:column;gap:18px;}
 #countdown-overlay.show{display:flex;}
 .countdown-number{font-family:'Orbitron',monospace;font-size:6.5rem;font-weight:900;color:var(--p1);text-shadow:0 0 40px rgba(0,255,204,.65);animation:countPop .75s cubic-bezier(.34,1.56,.64,1);}
 @keyframes countPop{from{transform:scale(2);opacity:0}to{transform:scale(1);opacity:1}}
@@ -538,7 +538,7 @@ body::before{
 .countdown-names{display:flex;gap:28px;align-items:center;font-family:'Orbitron',monospace;font-size:.9rem;font-weight:700;letter-spacing:2px;}
 
 /* ── SHARED OVERLAYS ── */
-.screen-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.95);backdrop-filter:blur(10px);z-index:300;flex-direction:column;padding:20px;overflow-y:auto;}
+.screen-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.96);z-index:300;flex-direction:column;padding:20px;overflow-y:auto;}
 .screen-overlay.show{display:flex;animation:screenIn .2s ease;}
 .overlay-inner{max-width:880px;width:100%;margin:0 auto;}
 .overlay-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;gap:10px;}
@@ -547,7 +547,7 @@ body::before{
 .overlay-close:hover{border-color:var(--p2);color:#ff6b8b;}
 
 /* ── RESULT OVERLAY ── */
-#result-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.94);backdrop-filter:blur(10px);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:20px;overflow-y:auto;}
+#result-overlay{display:none;position:fixed;inset:0;background:rgba(3,7,18,.95);z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:18px;text-align:center;padding:20px;overflow-y:auto;}
 #result-overlay.show{display:flex;}
 .result-title{font-family:'Orbitron',monospace;font-size:2.8rem;font-weight:900;animation:resultPop .5s cubic-bezier(.34,1.56,.64,1);}
 .result-title.p1-win{color:var(--p1);text-shadow:0 0 42px rgba(0,255,204,.85);}
@@ -1024,7 +1024,10 @@ body::before{
     </div>
 
     <div class="online-status" id="onlineStatus">⚡ ONLINE — OPPONENT CONNECTED</div>
-    <div class="pc-indicator" id="pcIndicator">🤖 VS COMPUTER — <span id="diffLabel">EASY</span> — FREE PLAY</div>
+    <div class="pc-indicator" id="pcIndicator">
+      <span>🤖 VS COMPUTER — <span id="diffLabel">EASY</span> — FREE PLAY</span>
+      <button type="button" class="hbtn muted" id="btnQuitPractice" style="margin-left:10px;padding:3px 9px;font-size:.62rem;">✕ EXIT</button>
+    </div>
 
     <div class="arena-shell">
       <div id="arena"></div>
@@ -1435,6 +1438,7 @@ body::before{
   // ═══════════════════════════════════════════════════════════
   let currentUser      = null;
   let gameRunning      = false;
+  let gameStarting     = false;
   let matchEnded       = false;
   let countdownActive  = false;
   let isVsPC           = false;
@@ -1444,16 +1448,23 @@ body::before{
   let stakeAmount      = QUICK_MATCH_STAKE;
   let difficulty       = 'easy';
   let pcGameMode       = 15;
-  let timerInterval    = null;
-  let aiInterval       = null;
-  let syncInterval     = null;
-  let powerInterval    = null;
+  let timerInterval     = null;
+  let aiInterval        = null;
+  let syncInterval      = null;
+  let powerInterval     = null;
   let countdownInterval = null;
-  let disconnectRefs   = [];
-  let disconnectFRRef  = null;
-  let disconnectSyncN  = 0;
-  let timeLeft         = 30;
-  let matchEndTime     = 0;
+  let countdownTimeout  = null;
+  let startGameRaf1     = null;
+  let startGameRaf2     = null;
+  let mmTimeoutId       = null;
+  let powerCalloutTimer = null;
+  let matchSessionId    = 0;
+  let disconnectRefs    = [];
+  let disconnectFRRef   = null;
+  let disconnectSyncN   = 0;
+  let timeLeft          = 30;
+  let matchEndTime      = 0;
+  let roomMatchEndTime  = 0;
   let cells            = [];
   let taps1            = 0, taps2 = 0;
   let combo1           = 1, combo2 = 1;
@@ -1527,13 +1538,25 @@ body::before{
     window.scrollTo(0, 0);
   }
 
+  function closeAllOverlays() {
+    ['result-overlay', 'countdown-overlay', 'tutorial-overlay', 'store-overlay', 'lb-overlay', 'terms-overlay'].forEach(id => {
+      document.getElementById(id)?.classList.remove('show');
+    });
+    document.querySelectorAll('.ts-modal.show').forEach(m => m.classList.remove('show'));
+  }
+
   function fullResetGameState() {
+    matchSessionId++;
     if (timerInterval)     { clearInterval(timerInterval);     timerInterval = null; }
     if (aiInterval)        { clearInterval(aiInterval);        aiInterval = null; }
     if (syncInterval)      { clearInterval(syncInterval);      syncInterval = null; }
     if (powerInterval)     { clearInterval(powerInterval);     powerInterval = null; }
     if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+    if (countdownTimeout)  { clearTimeout(countdownTimeout);   countdownTimeout = null; }
     if (syncDebounceTimer) { clearTimeout(syncDebounceTimer);  syncDebounceTimer = null; }
+    if (powerCalloutTimer) { clearTimeout(powerCalloutTimer);  powerCalloutTimer = null; }
+    if (startGameRaf1)     { cancelAnimationFrame(startGameRaf1); startGameRaf1 = null; }
+    if (startGameRaf2)     { cancelAnimationFrame(startGameRaf2); startGameRaf2 = null; }
 
     for (const ref of disconnectRefs) {
       try { ref.onDisconnect().cancel(); } catch {}
@@ -1542,6 +1565,7 @@ body::before{
     disconnectFRRef = null;
 
     gameRunning     = false;
+    gameStarting    = false;
     matchEnded      = false;
     countdownActive = false;
     gameStartTime   = null;
@@ -1581,48 +1605,60 @@ body::before{
     const fx = document.getElementById('fxLayer');
     if (fx) fx.innerHTML = '';
     document.getElementById('result-overlay')?.classList.remove('show');
+    document.getElementById('countdown-overlay')?.classList.remove('show');
   }
 
   // ═══════════════════════════════════════════════════════════
   //  VFX HELPERS (Particles, Floating Text, Micro-Shake)
   // ═══════════════════════════════════════════════════════════
+  function getCellCenter(cellEl) {
+    // Use offsetLeft/offsetTop relative to .arena-shell to avoid forced layout reflows
+    const arena = document.getElementById('arena');
+    const offX = arena ? arena.offsetLeft : 0;
+    const offY = arena ? arena.offsetTop : 0;
+    return {
+      x: offX + cellEl.offsetLeft + cellEl.offsetWidth / 2,
+      y: offY + cellEl.offsetTop + cellEl.offsetHeight / 2
+    };
+  }
+
   function spawnFloatingText(cellEl, text, color = '#ffd700') {
     const fxLayer = document.getElementById('fxLayer');
-    const arena = document.getElementById('arena');
-    if (!fxLayer || !arena || !cellEl) return;
-    const rect = cellEl.getBoundingClientRect();
-    const parentRect = fxLayer.getBoundingClientRect();
+    if (!fxLayer || !cellEl) return;
+    const { x, y } = getCellCenter(cellEl);
     const el = document.createElement('div');
     el.className = 'fx-float';
-    el.style.left = (rect.left - parentRect.left + rect.width / 2) + 'px';
-    el.style.top  = (rect.top - parentRect.top + rect.height / 2) + 'px';
+    el.style.left = x + 'px';
+    el.style.top  = y + 'px';
     el.style.color = color;
     el.textContent = text;
     fxLayer.appendChild(el);
     setTimeout(() => el.remove(), 760);
   }
 
-  function spawnParticles(cellEl, color = '#00ffcc', count = 8) {
+  function spawnParticles(cellEl, color = '#00ffcc', count = 6) {
     const fxLayer = document.getElementById('fxLayer');
     if (!fxLayer || !cellEl) return;
-    const rect = cellEl.getBoundingClientRect();
-    const parentRect = fxLayer.getBoundingClientRect();
-    const cx = rect.left - parentRect.left + rect.width / 2;
-    const cy = rect.top - parentRect.top + rect.height / 2;
+    // Cap concurrent particles to guarantee 60fps under furious tapping
+    if (fxLayer.childElementCount > 24) return;
+    const { x: cx, y: cy } = getCellCenter(cellEl);
+    const frag = document.createDocumentFragment();
+    const created = [];
     for (let i = 0; i < count; i++) {
       const p = document.createElement('div');
       p.className = 'fx-particle';
       const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-      const dist = 18 + Math.random() * 34;
+      const dist = 16 + Math.random() * 30;
       p.style.left = cx + 'px';
       p.style.top = cy + 'px';
       p.style.background = color;
-      p.style.boxShadow = `0 0 8px ${color}`;
       p.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
       p.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
-      fxLayer.appendChild(p);
-      setTimeout(() => p.remove(), 460);
+      frag.appendChild(p);
+      created.push(p);
     }
+    fxLayer.appendChild(frag);
+    setTimeout(() => { created.forEach(p => p.remove()); }, 460);
   }
 
   function triggerShake() {
@@ -1702,6 +1738,8 @@ body::before{
 
   function startGuestPractice() {
     currentUser = { uid: 'guest_' + Date.now(), username: 'GUEST_PILOT', isGuest: true };
+    const backBtn = document.getElementById('btnBackFromPc');
+    if (backBtn) backBtn.textContent = '← BACK TO SIGN IN';
     loadLobby();
     showScreen('screen-vspc');
     showToast('Guest Practice Mode — create an account anytime for PvP!');
@@ -1873,6 +1911,8 @@ body::before{
     if (eqEl) eqEl.textContent = eq ? `${eq.emoji} ${eq.name} EQUIPPED` : 'NO MEDAL EQUIPPED';
     const logoutBtn = document.getElementById('btnLogout');
     if (logoutBtn) logoutBtn.textContent = currentUser.isGuest ? 'SIGN IN' : 'LOGOUT';
+    const backPcBtn = document.getElementById('btnBackFromPc');
+    if (backPcBtn) backPcBtn.textContent = currentUser.isGuest ? '← BACK TO SIGN IN' : '← BACK TO LOBBY';
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -1904,7 +1944,9 @@ body::before{
       return;
     }
 
-    const timeoutId = setTimeout(() => {
+    if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
+    mmTimeoutId = setTimeout(() => {
+      mmTimeoutId = null;
       cancelMatchmaking();
       showToast('No opponents found. Try again or practice VS Computer.');
     }, 30000);
@@ -1920,12 +1962,13 @@ body::before{
       if (!res.ok) throw new Error(data.error || 'pair failed');
 
       if (data.status === 'paired' || data.status === 'already_paired') {
-        clearTimeout(timeoutId);
+        if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
         opponentName    = data.opponent;
         myPlayerNum     = data.asPlayer;
         stakeAmount     = data.stakeAmount;
         gameMode        = data.gameMode || 30;
         currentRoomCode = data.roomCode;
+        roomMatchEndTime = 0;
         if (data.status === 'already_paired') db.ref(`player_match/${currentUser.uid}`).remove().catch(() => {});
         subscribeToRoom(data.roomCode);
         document.getElementById('mmStatus').textContent = '// OPPONENT FOUND: ' + opponentName;
@@ -1940,7 +1983,7 @@ body::before{
       mmListenerRef.on('value', snap => {
         const v = snap.val();
         if (!v) return;
-        clearTimeout(timeoutId);
+        if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
         mmListenerRef.off();
         mmListenerRef = null;
         db.ref(`player_match/${currentUser.uid}`).remove().catch(() => {});
@@ -1949,18 +1992,20 @@ body::before{
         stakeAmount     = v.stakeAmount ?? QUICK_MATCH_STAKE;
         gameMode        = v.gameMode    ?? 30;
         currentRoomCode = v.roomCode;
+        roomMatchEndTime = 0;
         subscribeToRoom(v.roomCode);
         document.getElementById('mmStatus').textContent = '// OPPONENT FOUND: ' + opponentName;
         startCountdown(currentUser.username, opponentName, () => startGameScreen(false, true));
       });
     } catch (e) {
-      clearTimeout(timeoutId);
+      if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
       showToast('Matchmaking error: ' + e.message);
       showScreen('screen-lobby');
     }
   }
 
   async function cancelMatchmaking() {
+    if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
     if (mmListenerRef) { mmListenerRef.off(); mmListenerRef = null; }
     if (firebaseReady && currentUser && !currentUser.isGuest) {
       try {
@@ -2142,8 +2187,9 @@ body::before{
         if (myCurrentOwner === myPlayerNum) return;
         if (myCurrentOwner === oppNum) {
           cell.owner = 0;
-          cell.el.className = 'cell neutral';
-          cell.el.innerHTML = '';
+          const pInfo = powerCells.get(idx);
+          cell.el.className = pInfo ? 'cell neutral power' : 'cell neutral';
+          cell.el.innerHTML = pInfo ? `<span class="cell-power-icon">${pInfo.type.emoji}</span>` : '';
         }
       } else if (oppSaysOwner === myPlayerNum) {
         if (myCurrentOwner !== myPlayerNum) {
@@ -2166,7 +2212,8 @@ body::before{
       if (!room) return;
 
       if (room.matchEndTime && typeof room.matchEndTime === 'number') {
-        matchEndTime = room.matchEndTime;
+        roomMatchEndTime = room.matchEndTime;
+        if (gameRunning) matchEndTime = room.matchEndTime;
       }
 
       if (myPlayerNum === 1 && room.p2 && document.getElementById('screen-room').classList.contains('active')) {
@@ -2176,15 +2223,12 @@ body::before{
         updateRoomPlayersList(currentUser.username, opponentName);
       }
 
-      if (room.status === 'countdown' && !gameRunning && !countdownActive) {
-        startCountdown(
-          myPlayerNum === 1 ? currentUser.username : (room.p1?.username || 'HOST'),
-          myPlayerNum === 1 ? (room.p2?.username || opponentName) : (room.p1?.username || 'HOST'),
-          () => startGameScreen(false, true)
-        );
+      if (room.status === 'countdown' && !gameRunning && !gameStarting && !countdownActive) {
+        const oppLabel = myPlayerNum === 1 ? (room.p2?.username || opponentName) : (room.p1?.username || opponentName);
+        startCountdown(currentUser.username, oppLabel, () => startGameScreen(false, true));
       }
 
-      if (room.status === 'playing' && !gameRunning && !countdownActive) {
+      if (room.status === 'playing' && !gameRunning && !gameStarting && !countdownActive) {
         startGameScreen(false, true);
       }
 
@@ -2253,6 +2297,8 @@ body::before{
   // ═══════════════════════════════════════════════════════════
   function startCountdown(name1, name2, onComplete) {
     if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+    if (countdownTimeout)  { clearTimeout(countdownTimeout);   countdownTimeout = null; }
+    const session = matchSessionId;
 
     showScreen('screen-game');
     const overlay = document.getElementById('countdown-overlay');
@@ -2267,17 +2313,24 @@ body::before{
     SFX.countdown(false);
 
     countdownInterval = setInterval(() => {
+      if (session !== matchSessionId) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+        return;
+      }
       count--;
       if (count <= 0) {
         clearInterval(countdownInterval);
         countdownInterval = null;
-        countdownActive = false;
+        // Keep countdownActive = true across the 550ms GO! window to prevent PvP double-starts
         numEl.textContent = 'GO!';
         SFX.countdown(true);
         vibrate(25);
-        setTimeout(() => {
+        countdownTimeout = setTimeout(() => {
+          countdownTimeout = null;
+          countdownActive = false;
           overlay.classList.remove('show');
-          onComplete();
+          if (session === matchSessionId) onComplete();
         }, 550);
       } else {
         numEl.textContent = count;
@@ -2304,9 +2357,14 @@ body::before{
   function startGameScreen(vsPC, onlinePvP) {
     if (matchEnded) return;
     fullResetGameState();
+    gameStarting = true;
+    const session = matchSessionId;
 
     isVsPC      = vsPC;
     isOnlinePvP = onlinePvP;
+    if (onlinePvP && roomMatchEndTime > sharedNow()) {
+      matchEndTime = roomMatchEndTime;
+    }
 
     const modeNames = { 15: 'BLITZ', 30: 'DUEL', 60: 'WAR' };
     const myName = currentUser?.username || 'YOU';
@@ -2381,7 +2439,15 @@ body::before{
 
     wasLosingMidgame = false;
     initGrid();
-    requestAnimationFrame(() => requestAnimationFrame(() => startTimer()));
+    startGameRaf1 = requestAnimationFrame(() => {
+      startGameRaf1 = null;
+      if (session !== matchSessionId) return;
+      startGameRaf2 = requestAnimationFrame(() => {
+        startGameRaf2 = null;
+        if (session !== matchSessionId) return;
+        startTimer();
+      });
+    });
   }
 
   // ═══════════════════════════════════════════════════════════
@@ -2467,7 +2533,11 @@ body::before{
     const callout = document.getElementById('powerCallout');
     if (callout) {
       callout.textContent = `★ ${type.emoji} ${type.id.toUpperCase()} CELL SPAWNED!`;
-      setTimeout(() => { if (callout.textContent.includes('SPAWNED')) callout.textContent = ''; }, 2400);
+      if (powerCalloutTimer) clearTimeout(powerCalloutTimer);
+      powerCalloutTimer = setTimeout(() => {
+        powerCalloutTimer = null;
+        if (callout.textContent.includes('SPAWNED')) callout.textContent = '';
+      }, 2400);
     }
   }
 
@@ -2489,12 +2559,14 @@ body::before{
     if (!info) return;
     powerCells.delete(idx);
 
+    // Clear the golden .power state & power icon on the triggered cell immediately
+    if (cells[idx]) setCellVisual(cells[idx], player);
+
     const row = Math.floor(idx / GRID_SIZE);
     const col = idx % GRID_SIZE;
     const isMe = player === myPlayerNum;
 
     if (info.type.id === 'nova') {
-      // 3x3 area blast!
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const r = row + dr, c = col + dc;
@@ -2505,7 +2577,6 @@ body::before{
       }
       if (isMe) triggerShake();
     } else if (info.type.id === 'surge') {
-      // Capture 3 orthogonal neighbors
       const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
       let extra = 0;
       for (const [dr, dc] of dirs) {
@@ -2516,7 +2587,6 @@ body::before{
         }
       }
     } else {
-      // Star: +4 random non-owned cells
       for (let k = 0; k < 4; k++) {
         const avail = cells.map((c, i) => (c.owner !== player ? i : -1)).filter(i => i >= 0);
         if (!avail.length) break;
@@ -2525,11 +2595,16 @@ body::before{
       }
     }
 
-    if (isMe) {
-      SFX.power();
-      vibrate(30);
-      spawnParticles(cells[idx].el, info.type.color, 14);
-      spawnFloatingText(cells[idx].el, info.type.label, info.type.color);
+    if (cells[idx]) {
+      if (isMe) {
+        SFX.power();
+        vibrate(30);
+        spawnParticles(cells[idx].el, info.type.color, 12);
+        spawnFloatingText(cells[idx].el, info.type.label, info.type.color);
+      } else {
+        spawnParticles(cells[idx].el, '#ff3366', 10);
+        spawnFloatingText(cells[idx].el, `AI ${info.type.emoji}`, '#ff3366');
+      }
     }
   }
 
@@ -2662,6 +2737,7 @@ body::before{
     if (powerInterval) { clearInterval(powerInterval); powerInterval = null; }
 
     timeLeft = gameMode;
+    gameStarting = false;
     gameRunning = true;
     gameStartTime = sharedNow();
     if (!matchEndTime || !isOnlinePvP) {
@@ -2677,6 +2753,14 @@ body::before{
         if (!gameRunning) return;
         aiInvade(cfg);
         taps2++;
+        const now = Date.now();
+        combo2 = (now - lastTap2 < 500) ? Math.min(combo2 + 1, 5) : 1;
+        lastTap2 = now;
+        const c2 = document.getElementById('combo2');
+        if (c2) {
+          c2.textContent = `AI COMBO x${combo2}`;
+          c2.classList.toggle('hot', combo2 >= 3);
+        }
         const tc2 = document.getElementById('tapCount2');
         if (tc2) tc2.textContent = taps2 + ' TAPS';
         updateScores();
@@ -2698,6 +2782,24 @@ body::before{
         timerInterval = null;
         return;
       }
+
+      // Real-time combo decay & rolling TPS readout even when player pauses tapping
+      const now = Date.now();
+      if (combo1 > 1 && now - lastTap1 >= 550) {
+        combo1 = 1;
+        overdriveCount = 0;
+        const c1 = document.getElementById('combo1');
+        if (c1) { c1.textContent = 'YOU COMBO x1'; c1.classList.remove('hot'); }
+      }
+      if (recentTapTimes.length > 0) {
+        const before = recentTapTimes.length;
+        recentTapTimes = recentTapTimes.filter(t => now - t < 1000);
+        if (recentTapTimes.length !== before) {
+          const tc1 = document.getElementById('tapCount1');
+          if (tc1) tc1.textContent = recentTapTimes.length > 0 ? `${taps1} TAPS · ${recentTapTimes.length}/s` : `${taps1} TAPS`;
+        }
+      }
+
       const remaining = Math.max(0, Math.ceil((matchEndTime - sharedNow()) / 1000));
       timeLeft = remaining;
       if (remaining !== lastDisplayedSec) {
@@ -2812,7 +2914,7 @@ body::before{
         stats.totalPolWon += ethWon;
       }
       if (wasLosingMidgame) stats.comebacks++;
-      if (pct1 >= 0.8) stats.dominations++;
+      if (claimedTotal > 0 && (s1 / claimedTotal) >= 0.8 && s1 >= 15) stats.dominations++;
     } else if (winnerNum === 2) {
       stats.losses++;
       currentStreak = 0;
@@ -2889,6 +2991,8 @@ body::before{
 
     const rematchBtn = document.getElementById('btnRematch');
     if (rematchBtn) rematchBtn.style.display = isOnlinePvP ? 'none' : 'inline-block';
+    const lobbyBtn = document.getElementById('btnBackToLobby');
+    if (lobbyBtn) lobbyBtn.textContent = currentUser?.isGuest ? 'BACK TO MODES' : 'LOBBY';
 
     document.getElementById('result-overlay').classList.add('show');
   }
@@ -2994,28 +3098,34 @@ body::before{
   }
 
   function backToLobby() {
-    document.getElementById('result-overlay').classList.remove('show');
-    window.TapStarSettle?.cancel();
-    window.TapStarWallet?.setActiveMatch(null);
-    fullResetGameState();
-    if (roomRef) { roomRef.off(); roomRef = null; }
+    try { document.activeElement?.blur?.(); } catch {}
+    closeAllOverlays();
+    try { window.TapStarSettle?.cancel(); } catch (e) { console.warn('[backToLobby settle]', e); }
+    try { window.TapStarWallet?.setActiveMatch(null); } catch (e) { console.warn('[backToLobby wallet]', e); }
+    try { fullResetGameState(); } catch (e) { console.warn('[backToLobby reset]', e); }
+    try { if (roomRef) { roomRef.off(); roomRef = null; } } catch {}
+    if (mmTimeoutId) { clearTimeout(mmTimeoutId); mmTimeoutId = null; }
+    if (mmListenerRef) { try { mmListenerRef.off(); } catch {} mmListenerRef = null; }
 
     isVsPC = false;
     isOnlinePvP = false;
     currentRoomCode = null;
+    roomMatchEndTime = 0;
     myPlayerNum = 1;
     opponentName = '—';
 
-    document.getElementById('pcIndicator').classList.remove('show');
-    document.getElementById('onlineStatus').classList.remove('show');
-    document.getElementById('room-choice').style.display  = 'block';
-    document.getElementById('room-hosting').style.display = 'none';
-    document.getElementById('room-joined').style.display  = 'none';
+    document.getElementById('pcIndicator')?.classList.remove('show');
+    document.getElementById('onlineStatus')?.classList.remove('show');
+    const rc = document.getElementById('room-choice');  if (rc) rc.style.display = 'block';
+    const rh = document.getElementById('room-hosting'); if (rh) rh.style.display = 'none';
+    const rj = document.getElementById('room-joined');  if (rj) rj.style.display = 'none';
 
-    if (currentUser?.isGuest) {
+    if (!currentUser) {
+      showScreen('screen-auth');
+    } else if (currentUser.isGuest) {
       showScreen('screen-vspc');
     } else {
-      loadLobby();
+      try { loadLobby(); } catch (e) { console.warn('[backToLobby loadLobby]', e); }
       showScreen('screen-lobby');
     }
   }
@@ -3376,9 +3486,10 @@ body::before{
       }
     });
 
-    // Result Overlay
+    // Result Overlay & Quit Practice
     document.getElementById('btnRematch').onclick = rematch;
     document.getElementById('btnBackToLobby').onclick = backToLobby;
+    document.getElementById('btnQuitPractice').onclick = backToLobby;
 
     // Leaderboard & Store Tabs
     document.querySelectorAll('#lbTabs .lb-tab').forEach(tab => {

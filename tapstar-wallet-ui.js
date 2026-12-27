@@ -21,6 +21,11 @@
     return m > 0 ? `${m}m ${s}s` : `${s}s`;
   }
 
+  function fmtMoney(eth) {
+    if (typeof window.formatCurrency === 'function') return window.formatCurrency(eth);
+    return (parseFloat(eth) || 0).toFixed(4) + ' ETH';
+  }
+
   whenReady(() => {
     const W = window.TapStarWallet;
 
@@ -154,11 +159,11 @@
       card.innerHTML = `
         <div class="ts-wallet-row">
           <div class="ts-wallet-label"><span class="ts-chain-dot"></span>BASE · ${s.addressShort}</div>
-          <div class="ts-wallet-value gold">${window.formatCurrency(s.walletEth)}</div>
+          <div class="ts-wallet-value gold">${fmtMoney(s.walletEth)}</div>
         </div>
         <div class="ts-wallet-row">
           <div class="ts-wallet-label">IN-GAME HAND ${cooldownBadge}</div>
-          <div class="ts-wallet-value cyan">${window.formatCurrency(s.handEth)}</div>
+          <div class="ts-wallet-value cyan">${fmtMoney(s.handEth)}</div>
         </div>
         <div class="ts-wallet-actions">
           <button class="ts-walbtn gold" id="tsBtnDeposit">+ DEPOSIT</button>
@@ -196,12 +201,12 @@
       const netPayout = stake * 2 * (1 - feeBps / 10000);
 
       if (!s.connected) {
-        hint.textContent = `// CONNECT WALLET · ${window.formatCurrency(stake)} ENTRY → WIN ${window.formatCurrency(netPayout)}`;
+        hint.textContent = `// CONNECT WALLET · ${fmtMoney(stake)} ENTRY → WIN ${fmtMoney(netPayout)}`;
         hint.className = 'ts-stake-hint';
       } else {
         const verdict = W.canAffordStake(stake);
         if (verdict.ok) {
-          hint.textContent = `// READY · HAND: ${window.formatCurrency(s.handEth)} · WIN ${window.formatCurrency(netPayout)}`;
+          hint.textContent = `// READY · HAND: ${fmtMoney(s.handEth)} · WIN ${fmtMoney(netPayout)}`;
           hint.className = 'ts-stake-hint ok';
         } else {
           hint.textContent = '// ' + verdict.reason.toUpperCase();
@@ -210,7 +215,7 @@
       }
 
       const sub = quickBtn.querySelector('.mode-btn-sub');
-      if (sub) sub.textContent = `RANDOM OPPONENT · ${window.formatCurrency(stake)} STAKE`;
+      if (sub) sub.textContent = `RANDOM OPPONENT · ${fmtMoney(stake)} STAKE`;
     }
 
     function openModal(id) { document.getElementById(id)?.classList.add('show'); }
@@ -443,10 +448,10 @@
         else if (data?.type === 'refund')  showToast('↺ MATCH REFUNDED ON-CHAIN', 'success', data?.hash);
         else if (data?.type === 'purchase') showToast('✓ MEDAL PURCHASE CONFIRMED', 'success', data?.hash);
       } else if (event === 'matchWon') {
-        const amt = window.formatCurrency(data?.payout || 0);
+        const amt = fmtMoney(data?.payout || 0);
         showToast(`🏆 MATCH WON · +${amt}`, 'success');
       } else if (event === 'matchLost') {
-        const amt = window.formatCurrency(data?.stake || 0);
+        const amt = fmtMoney(data?.stake || 0);
         showToast(`✗ MATCH LOST · -${amt}`, 'error');
       } else if (event === 'connected') {
         showToast(`✓ WALLET CONNECTED · ${s.addressShort}`, 'success');
